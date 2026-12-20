@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FT Linux Installer
+Comment=Install FT Linux from the live environment
+Exec=/usr/lib/ftlinux/gui/ft-installer-gtk.py
+Icon=computer
+Terminal=false
+Categories=System;Utility;
+Keywords=FT Linux;installer;LFS;Btrfs;ext4;GRUB;

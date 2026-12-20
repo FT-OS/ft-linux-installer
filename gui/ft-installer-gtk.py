@@ -21,6 +21,47 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "bin" / "ft-installer"
 
 
+class CalamaresCard(Gtk.Frame):
+    """A Calamares-styled card frame with header and content area."""
+    
+    def __init__(self, title: str, subtitle: str = "", margin: int = 12):
+        super().__init__()
+        self.set_margin_top(margin)
+        self.set_margin_bottom(margin)
+        self.set_margin_start(margin)
+        self.set_margin_end(margin)
+        self.add_css_class("calamares-card")
+        
+        # Card content area
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        content.set_margin_start(16)
+        content.set_margin_end(16)
+        content.set_margin_top(12)
+        content.set_margin_bottom(12)
+        self.set_child(content)
+        
+        # Card header with title
+        if title:
+            header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            header.set_margin_bottom(6)
+            
+            icon = Gtk.Label()
+            icon.add_css_class("icon-information")
+            title_label = Gtk.Label(label=title)
+            title_label.add_css_class("heading-5")
+            title_label.set_xalign(0)
+            
+            header.append(icon)
+            header.append(title_label)
+            content.append(header)
+        
+        if subtitle:
+            subtitle_label = Gtk.Label(label=subtitle)
+            subtitle_label.add_css_class("dim-label")
+            subtitle_label.set_xalign(0)
+            content.append(subtitle_label)
+
+
 def detect_boot_mode() -> str:
     return "uefi" if Path("/sys/firmware/efi").is_dir() else "bios"
 
@@ -127,6 +168,7 @@ class FTInstaller(Gtk.Application):
         self.window.set_resizable(True)
         self.window.connect("close-request", self.on_close_request)
 
+        # Main container with Calamares-style spacing
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         outer.set_margin_top(14)
         outer.set_margin_bottom(14)
@@ -134,6 +176,7 @@ class FTInstaller(Gtk.Application):
         outer.set_margin_end(14)
         self.window.set_child(outer)
 
+        # Header
         header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
         title = Gtk.Label(label="FT Linux Installer")
         title.add_css_class("title-1")
@@ -145,26 +188,42 @@ class FTInstaller(Gtk.Application):
         header.append(subtitle)
         outer.append(header)
 
+        # Content area with notebook pages wrapped in cards
         self.notebook = Gtk.Notebook()
         self.notebook.set_vexpand(True)
         outer.append(self.notebook)
 
+        # Build all pages and initialize UI state
         self._build_storage_page()
         self._build_system_page()
         self._build_boot_page()
         self._build_review_page()
+        
+        # Initialize UI state based on default selections
+        self._on_mode_changed(None)
+        self._on_fs_changed(None)
 
+        # Action bar
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         actions.set_halign(Gtk.Align.END)
+        actions.set_margin_top(10)
+        actions.set_margin_bottom(14)
+        actions.set_margin_start(14)
+        actions.set_margin_end(14)
+        
         self.status_label = Gtk.Label(label="Review every device path before installing.")
-        self.status_label.set_hexpand(True)
-        self.status_label.set_halign(Gtk.Align.START)
         self.status_label.add_css_class("dim-label")
+        self.status_label.set_halign(Gtk.Align.START)
+        
         self.dry_button = Gtk.Button(label="Validate / Dry Run")
         self.dry_button.connect("clicked", self.on_dry_run)
+        self.dry_button.set_margin_start(8)
+        
         self.install_button = Gtk.Button(label="Install FT Linux")
         self.install_button.add_css_class("suggested-action")
         self.install_button.connect("clicked", self.on_install)
+        self.install_button.set_margin_start(8)
+        
         actions.append(self.status_label)
         actions.append(self.dry_button)
         actions.append(self.install_button)
@@ -226,6 +285,8 @@ class FTInstaller(Gtk.Application):
             "Alongside / manual — preserve partition table",
             "Full disk — erase selected disk and create GPT",
         ])
+        # Track mode changes and adapt UI dynamically
+        self.mode_dd.connect("activate", self._on_mode_changed)
         self._add(grid, row, "Installation mode", self.mode_dd,
                   "Alongside mode uses a prepared root partition and an existing EFI System Partition. It does not resize another OS partition.")
         row += 1
@@ -243,6 +304,7 @@ class FTInstaller(Gtk.Application):
         self._add(grid, row, "Optional swap partition", self.swap_dd, "Choose None to install without swap. In full-disk mode use the swap-size option below instead.")
         row += 1
         self.fs_dd = dropdown(["Btrfs", "ext4"])
+        self.fs_dd.connect("activate", self._on_fs_changed)
         self._add(grid, row, "Root filesystem", self.fs_dd)
         row += 1
         self.format_root_cb = Gtk.CheckButton(label="Format root partition before installation")
@@ -482,7 +544,7 @@ class FTInstaller(Gtk.Application):
             root_value = device_from_choice(selected_text(self.root_dd))
             format_efi = self.format_efi_cb.get_active()
             format_swap = self.format_swap_cb.get_active()
-        return {
+        cfg = {
             "install_mode": install_mode,
             "disk_device": device_from_choice(selected_text(self.disk_dd)),
             "root_device": root_value,
@@ -522,6 +584,7 @@ class FTInstaller(Gtk.Application):
             "grub_timeout": self.grub_timeout.get_text().strip(),
             "kernel_parameters": self.kernel_parameters.get_text().strip(),
         }
+        return cfg
 
     def _validation_error(self, cfg: dict) -> str | None:
         if not cfg["rootfs_source"]:
@@ -549,6 +612,115 @@ class FTInstaller(Gtk.Application):
         if cfg["grub_mode"] == "bios" and not cfg["disk_device"]:
             return "Select the whole disk for BIOS GRUB installation."
         return None
+
+    def _is_config_valid(self, cfg: dict) -> bool:
+        """Check if configuration is valid without showing error dialog."""
+        return self._validation_error(cfg) is None
+
+    def _enable_buttons(self, cfg: dict | None = None) -> None:
+        """Enable/disable action buttons based on config validity.
+        
+        If cfg is provided, validate it. Otherwise, use stored config.
+        """
+        if cfg is None:
+            cfg = self.config
+        if cfg is None or not isinstance(cfg, dict):
+            self.install_button.set_sensitive(False)
+            self.dry_button.set_sensitive(False)
+            return
+        valid = self._is_config_valid(cfg)
+        if self.install_button:
+            self.install_button.set_sensitive(valid)
+        if self.dry_button:
+            self.dry_button.set_sensitive(valid)
+
+    def _on_mode_changed(self, _widget: Gtk.Widget) -> None:
+        """Adapt UI fields based on selected installation mode."""
+        mode_text = selected_text(self.mode_dd)
+        is_full_disk = mode_text.startswith("Full disk")
+
+        # Show/hide root partition field based on mode
+        if self.root_dd:
+            self.root_dd.set_sensitive(not is_full_disk)
+        # Show/hide format root confirmation based on mode
+        if self.root_confirm:
+            self.root_confirm.set_sensitive(not is_full_disk and self.format_root_cb.get_active())
+        # Show/hide erase confirmation (always visible in full disk, hidden in alongside)
+        if self.erase_confirm:
+            self.erase_confirm.set_sensitive(is_full_disk)
+        # Show/hide full-disk swap size option
+        if self.full_swap_cb:
+            self.full_swap_cb.set_active(is_full_disk)
+        if self.swap_size:
+            self.swap_size.set_sensitive(is_full_disk and self.full_swap_cb.get_active())
+        # Show/hide format EFI based on mode (EFI device itself changes)
+        if self.format_efi_cb:
+            self.format_efi_cb.set_active(False)
+            self.format_efi_cb.set_sensitive(not is_full_disk)
+        if self.efi_confirm:
+            self.efi_confirm.set_text("")
+            self.efi_confirm.set_sensitive(False)
+        # Update labels help text
+        if hasattr(self, 'device_summary_label') and self.device_summary_label:
+            if is_full_disk:
+                self._set_status("Full disk mode: selected disk will be erased and partitioned.")
+            else:
+                self._set_status("Alongside mode: using existing partitions, select root partition above.")
+
+    def _make_config(self) -> dict:
+        """Build configuration dict from UI widgets. Does NOT enable buttons."""
+        mode_text = selected_text(self.mode_dd)
+        is_full_disk = mode_text.startswith("Full disk")
+
+        # Show/hide root partition field based on mode
+        if self.root_dd:
+            self.root_dd.set_sensitive(not is_full_disk)
+        # Show/hide format root confirmation based on mode
+        if self.root_confirm:
+            self.root_confirm.set_sensitive(not is_full_disk and self.format_root_cb.get_active())
+        # Show/hide erase confirmation (always visible in full disk, hidden in alongside)
+        if self.erase_confirm:
+            self.erase_confirm.set_sensitive(is_full_disk)
+        # Show/hide full-disk swap size option
+        if self.full_swap_cb:
+            self.full_swap_cb.set_active(is_full_disk)
+        if self.swap_size:
+            self.swap_size.set_sensitive(is_full_disk and self.full_swap_cb.get_active())
+        # Show/hide format EFI based on mode (EFI device itself changes)
+        if self.format_efi_cb:
+            self.format_efi_cb.set_active(False)
+            self.format_efi_cb.set_sensitive(not is_full_disk)
+        if self.efi_confirm:
+            self.efi_confirm.set_text("")
+            self.efi_confirm.set_sensitive(False)
+        # Update labels help text
+        if hasattr(self, 'device_summary_label') and self.device_summary_label:
+            if is_full_disk:
+                self._set_status("Full disk mode: selected disk will be erased and partitioned.")
+            else:
+                self._set_status("Alongside mode: using existing partitions, select root partition above.")
+
+    def _on_fs_changed(self, _widget: Gtk.Widget) -> None:
+        """Adapt UI fields based on selected root filesystem type."""
+        fs = selected_text(self.fs_dd)
+        is_btrfs = fs == "Btrfs"
+
+        # Show/hide Btrfs-specific options
+        if self.btrfs_subvol_cb:
+            self.btrfs_subvol_cb.set_sensitive(is_btrfs)
+        if self.btrfs_layout:
+            self.btrfs_layout.set_sensitive(is_btrfs)
+        if self.btrfs_opts:
+            self.btrfs_opts.set_sensitive(is_btrfs)
+        # Show/hide ext4-specific options
+        if self.ext4_opts:
+            self.ext4_opts.set_sensitive(not is_btrfs)
+        # Update status
+        if hasattr(self, 'device_summary_label') and self.device_summary_label:
+            if is_btrfs:
+                self._set_status("Btrfs filesystem: Btrfs subvolume and mount options shown above.")
+            else:
+                self._set_status("ext4 filesystem: ext4 mount options shown above.")
 
     def _update_review(self, cfg: dict) -> None:
         safe_cfg = dict(cfg)

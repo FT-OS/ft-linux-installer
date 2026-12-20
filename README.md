@@ -4,6 +4,15 @@ FT Linux Installer is a GTK4 live-ISO installer for the x86_64 build of FT Linux
 
 The installer consists of a GTK4/PyGObject frontend, a privileged Bash installation engine, and a strict rootfs validator. It deploys a completed FT Linux system; it does not build the Linux From Scratch toolchain. The live ISO must contain the completed x86_64 FT Linux root filesystem at `/run/ftlinux/rootfs`.
 
+## Role (with the Rust installer)
+
+Two installers, by environment: this GTK4 installer runs in the
+**GUI environment** (graphical live session) and installs the system
+there; `ft-installer` (Rust) is the CLI-environment installer for
+terminal installs. Adaptation TODO for the GUI milestone: reconcile
+the `/run/ftlinux/rootfs` contract below with the payload-tarball
+flow used by `ft-installer`, then stage the GUI live ISO.
+
 ## Supported target
 
 - Architecture: **x86_64 only**. The GUI, Bash backend, rootfs validator, Makefile install target, and ISO staging helper enforce this.

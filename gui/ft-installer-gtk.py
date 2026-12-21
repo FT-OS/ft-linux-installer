@@ -21,6 +21,86 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "bin" / "ft-installer"
 
 
+class CalamaresDiskCard(Gtk.Frame):
+    """A Calamares-styled disk card showing disk and partitions."""
+    
+    def __init__(self, disk_path: str, size: str, model: str, partitions: list[dict], is_selected: bool = False):
+        super().__init__()
+        self.disk_path = disk_path
+        
+        self.set_margin_top(8)
+        self.set_margin_bottom(8)
+        self.set_margin_start(8)
+        self.set_margin_end(8)
+        self.add_css_class("calamares-disk-card")
+        
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        content.set_margin_top(12)
+        content.set_margin_bottom(12)
+        content.set_margin_start(16)
+        content.set_margin_end(16)
+        
+        # Header with disk name and selection button
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        
+        # Use Button styled as radio button
+        self.radio = Gtk.Button()
+        self.radio.set_label(f"{disk_path} — {size}" + (f"  ({model})" if model else ""))
+        self.radio.add_css_class("disk-select")
+        if is_selected:
+            self.radio.add_css_class("selected")
+        header.append(self.radio)
+        
+        content.append(header)
+        
+        # Partition visualization area
+        if partitions:
+            part_list = Gtk.ListBox()
+            part_list.set_selection_follows_focus(False)
+            for part in partitions:
+                part_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                
+                icon_label = Gtk.Label()
+                icon_label.add_css_class("partition-icon")
+                
+                info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                name_label = Gtk.Label(label=f"{part.get('path', '')} — {part.get('size', '')}")
+                name_label.add_css_class("dim-label")
+                name_label.set_xalign(0)
+                
+                type_label = Gtk.Label(label=part.get('fstype', 'unknown'))
+                type_label.add_css_class("dim-label")
+                type_label.set_xalign(0)
+                
+                info.append(name_label)
+                info.append(type_label)
+                
+                part_row.append(icon_label)
+                part_row.append(info)
+                part_row.set_margin_top(4)
+                
+                part_list.add(part_row)
+            content.append(part_list)
+        else:
+            no_parts = Gtk.Label(label="No partitions detected")
+            no_parts.add_css_class("dim-label")
+            content.append(no_parts)
+        
+        self.set_child(content)
+    
+    def get_is_selected(self) -> bool:
+        return self.radio.get_css_classes() and "selected" in self.radio.get_css_classes()
+    
+    def set_selected(self, selected: bool) -> None:
+        classes = list(self.radio.get_css_classes())
+        if selected and "selected" not in classes:
+            classes.append("selected")
+        elif not selected and "selected" in classes:
+            classes.remove("selected")
+        self.radio.set_css_classes(classes)
+
+
+
 class CalamaresCard(Gtk.Frame):
     """A Calamares-styled card frame with header and content area."""
     
